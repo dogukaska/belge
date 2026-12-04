@@ -118,12 +118,22 @@ async function signed({ doc, base, job }) {
 
 async function split({ doc, base, job, status }) {
   const total = doc.getPageCount();
-  const groups = $("split-mode").value === "individual"
-    ? pagesIn(doc).map(index => [index])
-    : text("groups").split(";").map(group => {
+  const mode = $("split-mode").value;
+  let groups;
+  if (mode === "chunks") {
+    const count = number("chunk-size");
+    if (!Number.isInteger(count) || count < 1 || count > 250) throw new Error("1 ile 250 arasında bir sayfa sayısı gir.");
+    const indices = selectedPages("", total);
+    groups = [];
+    for (let i = 0; i < total; i += count) groups.push(indices.slice(i, i + count));
+  } else if (mode === "individual") {
+    groups = pagesIn(doc).map(index => [index]);
+  } else {
+    groups = text("groups").split(";").map(group => {
       if (!group.trim()) throw new Error("En az bir sayfa aralığı gir.");
       return selectedPages(group, total);
     });
+  }
   if (groups.length > 250) throw new Error("Bir seferde en fazla 250 çıktı oluştur.");
   const name = (i) => base + (groups[i].length === 1 ? "-sayfa-" + (groups[i][0] + 1) : "-bolum-" + (i + 1)) + ".pdf";
   let zip;
@@ -138,6 +148,7 @@ async function split({ doc, base, job, status }) {
     const part = await lib().PDFDocument.create();
     for (const page of await part.copyPages(doc, indices)) part.addPage(page);
     const bytes = await part.save();
+    job.signal.throwIfAborted();
     if (zip) zip.file((i + 1) + "-" + name(i), bytes);
     else download(pdfBlob(bytes), name(i));
   }
@@ -232,4 +243,64 @@ async function searchable({ doc, reader, base, job, status }) {
   return [recognized + " sayfaya metin eklendi.", skipped ? skipped + " sayfanın mevcut metni korundu." : "", empty ? empty + " sayfada metin bulunamadı." : ""].filter(Boolean).join(" ");
 }
 
-export const operations = { numara: numbered, kirp: cropped, filigran: watermarked, imza: signed, ayir: split, kucult: compress, ocr: searchable };
+async function extractText({ reader, doc, base, job, status }) {
+  const sections = [];
+  let readable = 0;
+  for (const index of pagesIn(doc)) {
+    job.signal.throwIfAborted();
+    status((index + 1) + ". sayfanın metni okunuyor…");
+    const page = await reader.getPage(index + 1);
+    try {
+      const { items } = await page.getTextContent();
+      let body = "";
+      for (const item of items) {
+        if (typeof item.str !== "string") continue;
+        body += item.str;
+        if (item.hasEOL) body += "\n";
+      }
+      if (body.trim()) readable++;
+      sections.push(body.trim());
+    } finally { page.cleanup(); }
+  }
+  job.signal.throwIfAborted();
+  if (!readable) throw new Error("Metin bulunamadı. Taranmış sayfalar için önce OCR PDF kullan.");
+  download(new Blob([sections.join("\n\n\f\n\n")], { type: "text/plain;charset=utf-8" }), base + ".txt");
+  return readable + " / " + sections.length + " sayfadan metin çıkarıldı.";
+}
+
+async function printLayout({ doc, base, job }) {
+  const perSheet = Number($("per-sheet").value);
+  const rows = perSheet / 2;
+  const paper = lib().PageSizes.A4;
+  const [width, height] = rows === 1 ? [paper[1], paper[0]] : paper;
+  const margin = 18, gap = 12;
+  const cellWidth = (width - 2 * margin - gap) / 2;
+  const cellHeight = (height - 2 * margin - (rows - 1) * gap) / rows;
+  const result = await lib().PDFDocument.create();
+  let sheet;
+  for (const [slot, index] of pagesIn(doc).entries()) {
+    job.signal.throwIfAborted();
+    const cell = slot % perSheet;
+    if (cell === 0) sheet = result.addPage([width, height]);
+    const page = doc.getPage(index);
+    if (!page.node.Contents()) continue;
+    const crop = page.getCropBox();
+    const embedded = await result.embedPage(page, {
+      left: crop.x, bottom: crop.y, right: crop.x + crop.width, top: crop.y + crop.height,
+    });
+    const bounds = geometry(page);
+    const scale = Math.min(cellWidth / bounds.width, cellHeight / bounds.height);
+    const w = bounds.width * scale, h = bounds.height * scale;
+    const x = margin + (cell % 2) * (cellWidth + gap) + (cellWidth - w) / 2;
+    const y = height - margin - Math.floor(cell / 2) * (cellHeight + gap) - (cellHeight + h) / 2;
+    const angle = bounds.angle;
+    sheet.drawPage(embedded, {
+      x: x + (angle === 180 || angle === 270 ? w : 0),
+      y: y + (angle === 90 || angle === 180 ? h : 0),
+      xScale: scale, yScale: scale, rotate: lib().degrees(-angle),
+    });
+  }
+  return output(result, base, "baski", job);
+}
+
+export const operations = { metin: extractText, baski: printLayout, numara: numbered, kirp: cropped, filigran: watermarked, imza: signed, ayir: split, kucult: compress, ocr: searchable };
