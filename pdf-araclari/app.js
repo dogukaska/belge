@@ -1,9 +1,11 @@
-import { cropEdges, operations } from "./operations.js?v=2";
+import { cropEdges, operations } from "./operations.js?v=3";
 import { addFormField, bindExisting, writeForm } from "./forms.js?v=2";
 import { openReader, renderPage } from "./pdf.js?v=2";
 
 const $ = id => document.getElementById(id);
 const titles = {
+  metin: ["PDF’den Metin Çıkar", "Seçtiğin sayfaların metnini TXT olarak indir."],
+  baski: ["PDF Baskı Düzeni", "Tek A4 yaprağına iki veya dört sayfa yerleştir."],
   numara: ["Sayfa Numarası Ekle", "Konumu, boyutu ve yazı tipini seç."],
   kirp: ["PDF Kırp", "Kenarları yüzdeyle ayarla ve sonucu önizle."],
   form: ["PDF Formlar", "Bir formu doldur veya yeni etkileşimli alanlar ekle."],
@@ -39,6 +41,9 @@ const size = () => number("size", "Yazı boyutu (pt)", 12, 5, 160);
 const imageSize = () => number("image-size", "Görsel genişliği (%)", 28, 5, 80);
 const fields = (...items) => `<div class="fields">${items.join("")}</div>`;
 const options = {
+  metin: range + '<p class="muted">Taranmış belgeleri önce <a href="?arac=ocr">OCR PDF</a> ile aranabilir hâle getir.</p>',
+  baski: select("per-sheet", "A4 başına sayfa", [["2", "2 sayfa · yatay A4"], ["4", "4 sayfa · dikey A4"]]) + range +
+    '<p class="muted">Baskı kopyası sayfa içeriğini taşır. Form alanları, bağlantılar ve yorumlar aktarılmaz.</p>',
   numara: fields(pos("bottom-center"), size(),
     number("start", "İlk numara", 1, 0, 99999),
     select("font", "Yazı tipi", [["sans", "Düz"], ["serif", "Tırnaklı"], ["mono", "Eş aralıklı"]]),
@@ -55,8 +60,9 @@ const options = {
     '<button id="erase" type="button">Temizle</button>' +
     fields(number("sign-page", "Sayfa", 1, 1, 250), pos("bottom-right"), imageSize()) +
     '<p class="muted">Belgeye imza görseli eklenir. Sertifikalı elektronik imza oluşturulmaz.</p>',
-  ayir: select("split-mode", "Çıktı", [["ranges", "Aralık başına PDF"], ["individual", "Sayfa başına PDF"]]) +
+  ayir: select("split-mode", "Çıktı", [["ranges", "Aralık başına PDF"], ["individual", "Sayfa başına PDF"], ["chunks", "Her N sayfada bir PDF"]]) +
     '<label id="group-setting">Aralıklar<input id="groups" value="1" maxlength="2000" placeholder="Örn. 1–3; 5; 7–9"></label>' +
+    '<div id="chunk-setting" hidden>' + number("chunk-size", "Her dosyadaki sayfa sayısı", 5, 1, 250) + '</div>' +
     '<div id="individual-setting" hidden>' + range + '</div><p class="muted">Birden fazla çıktı ZIP olarak indirilir.</p>',
   kucult: select("compress-mode", "Yöntem", [["lossless", "İçeriği koru"], ["raster", "Sayfaları görsel olarak sıkıştır"]]) +
     '<div id="raster-options" hidden>' + fields(number("resolution", "Çözünürlük (DPI)", 144, 72, 200), number("quality", "Görsel kalitesi (%)", 76, 35, 95)) +
@@ -101,11 +107,17 @@ if (mode === "kucult") {
     $("resolution").disabled = $("quality").disabled = !raster;
   });
 }
-if (mode === "ayir") $("split-mode").addEventListener("change", () => {
-  const individual = $("split-mode").value === "individual";
-  $("group-setting").hidden = individual;
-  $("individual-setting").hidden = !individual;
-});
+if (mode === "ayir") {
+  const updateSplit = () => {
+    const kind = $("split-mode").value;
+    $("group-setting").hidden = kind !== "ranges";
+    $("individual-setting").hidden = kind !== "individual";
+    $("chunk-setting").hidden = $("chunk-size").disabled = kind !== "chunks";
+  };
+  $("split-mode").addEventListener("change", updateSplit);
+  updateSplit();
+}
+if (mode === "metin") $("run").textContent = "TXT indir";
 if (mode === "imza") {
   const pad = $("screen-signature"), ctx = pad.getContext("2d");
   ctx.strokeStyle = "#202126"; ctx.fillStyle = "#202126";
