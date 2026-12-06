@@ -1,5 +1,6 @@
 import { cropEdges, operations } from "./operations.js?v=3";
 import { addFormField, bindExisting, writeForm } from "./forms.js?v=2";
+import { receiveScannedPdf } from "../lib/pdf-transfer.js?v=1";
 import { openReader, renderPage } from "./pdf.js?v=2";
 
 const $ = id => document.getElementById(id);
@@ -180,7 +181,7 @@ for (const [id, step] of [["previous", -1], ["next", 1]]) $(id).addEventListener
 });
 if (mode === "kirp") $("options").addEventListener("change", preview);
 
-$("file").addEventListener("change", async () => {
+async function loadPdf(file, fromScanner = false) {
   const serial = ++sequence;
   previewTask?.abort();
   await previewReader?.destroy().catch(() => {});
@@ -191,7 +192,6 @@ $("file").addEventListener("change", async () => {
   $("file-info").textContent = "";
   status("");
   revise();
-  const file = $("file").files[0];
   if (!file) return;
   try {
     if (!file.size || file.size > 100 * 1024 ** 2) throw new Error("100 MB’tan küçük bir PDF seç.");
@@ -206,7 +206,7 @@ $("file").addEventListener("change", async () => {
     sourceName = file.name.replace(/\.pdf$/i, "") || "belge";
     if (mode === "form") bindings = bindExisting(doc);
     if (mode === "imza") { $("sign-page").max = total; $("sign-page").value = 1; }
-    $("file-info").textContent = total + " sayfa · " + new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(file.size / 1024) + " KB";
+    $("file-info").textContent = (fromScanner ? file.name + " · " : "") + total + " sayfa · " + new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(file.size / 1024) + " KB";
     status("");
     revise();
     await preview();
@@ -215,6 +215,16 @@ $("file").addEventListener("change", async () => {
     status(error.message || "PDF açılamadı.");
     revise();
   }
+}
+
+const fromScanner = mode === "kucult" && new URLSearchParams(location.search).get("aktarim") === "tarayici";
+if (fromScanner) status("Tarayıcıdan PDF alınıyor…");
+const stopTransfer = fromScanner ? receiveScannedPdf(file => loadPdf(file, true), () => {
+  status("Doğrudan aktarım yapılamadı. İndirdiğin PDF’i seç.");
+}) : null;
+$("file").addEventListener("change", () => {
+  stopTransfer?.();
+  loadPdf($("file").files[0]);
 });
 
 $("settings").addEventListener("submit", async event => {

@@ -3,6 +3,7 @@ import { detectPage, warmUp } from "./lib/detect.js?v=10";
 import { bitmapOf, openPhoto } from "./lib/photo.js?v=1";
 import { processPage, warmUpFlatten } from "./lib/flatten.js?v=9";
 import { makePdf, packBits } from "./lib/pdf.js?v=2";
+import { scanPdfExport } from "./lib/pdf-transfer.js?v=1";
 import * as store from "./lib/store.js?v=9";
 
 const $ = (id) => document.getElementById(id);
@@ -10,9 +11,16 @@ const pages = [];          // { id, orig: Blob, ow, oh, quad, mode, rot, out: Bl
 let uid = 0;
 const DEFAULT_MODE = "color";
 const MAX_SIDE = 3200;
+const docPdf = scanPdfExport($("doc-compress"), $("doc-compress-fallback"));
+const bookPdf = scanPdfExport($("bk-compress"), $("bk-compress-fallback"));
+let bookRevision = 0;
+function invalidateBookPdf() {
+  bookRevision++;
+  bookPdf.clear();
+}
 
 // Yeni sürüm yayınlandıysa telefonun eski kopyası yerine onu yükle
-const APP_VERSION = "25";
+const APP_VERSION = "26";
 fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.text() : "").then((v) => {
   v = v.trim();
   if (v && v !== APP_VERSION && !sessionStorage.getItem("yenilendi-" + v)) {
@@ -126,6 +134,7 @@ const fmtSize = (b) => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` :
 // Sayfa listesi
 // =====================================================================
 function renderList() {
+  docPdf.clear();
   const has = pages.length > 0;
   $("start").classList.toggle("hidden", has);
   $("doc").classList.toggle("hidden", !has);
@@ -823,8 +832,13 @@ $("pdf").addEventListener("click", async () => {
   const b = $("pdf");
   b.disabled = true;
   try {
-    const pdf = await makePdf(ready.map((p) => ({ blob: p.out, w: p.w, h: p.h })));
-    download(pdf, `belge-${stamp()}.pdf`);
+    const images = ready.map((p) => ({ blob: p.out, w: p.w, h: p.h }));
+    const pdf = await makePdf(images);
+    const name = `belge-${stamp()}.pdf`;
+    download(pdf, name);
+    if (pages.length === images.length && pages.every((page, i) => page.out === images[i].blob)) {
+      docPdf.show(pdf, name);
+    }
   } finally { b.disabled = false; }
 });
 
@@ -877,6 +891,7 @@ $("bk-mode").addEventListener("click", (e) => {
   markBookMode();
   store.setMeta("mode", bk.mode).catch(() => {});
 });
+$("bk-title").addEventListener("input", invalidateBookPdf);
 $("bk-title").addEventListener("change", () => store.setMeta("title", $("bk-title").value.trim()).catch(() => {}));
 
 const frontDialog = $("bk-front");
@@ -921,6 +936,7 @@ function chooseFrontPage(id) {
 async function bookAdd(origBlob, quad) {
   const mode = bk.mode;
   const generation = cam.generation;
+  invalidateBookPdf();
   try {
     if (!origBlob?.size) throw new Error("Fotoğraf oluşturulamadı. Yeniden çekmeyi dene.");
     const tb = await createImageBitmap(origBlob, { resizeWidth: 120, resizeQuality: "medium" }).catch(() => null);
@@ -1045,6 +1061,7 @@ async function saveBookEdit(p) {
       && qdist(tmp.quad, adjustments.quad) < 1e-4;
     const result = samePreview ? tmp.result : await renderBookEdit(adjustments);
     if (ed.p !== p) return;
+    invalidateBookPdf();
     if (!await store.updateBookPage(p.book.id, { ...result, raw: p.orig, keepOriginal: true, forBack: false })) throw new Error("Bu sayfa artık kitapta yok.");
     if (ed.tmp?.url) URL.revokeObjectURL(ed.tmp.url);
     ed.tmp = null;
@@ -1169,6 +1186,7 @@ $("bk-view-close").addEventListener("click", () => $("bk-view").close());
 $("bk-view").addEventListener("click", (e) => { if (e.target === $("bk-view")) $("bk-view").close(); });
 $("bk-view-del").addEventListener("click", async () => {
   if (!viewing || !confirm("Bu sayfa silinsin mi?")) return;
+  invalidateBookPdf();
   await store.delPage(viewing.id);
   $("bk-view").close();
   bookRefresh();
@@ -1186,6 +1204,7 @@ $("bk-back").addEventListener("click", async () => {
     const mode = page.mode === "orig" ? bk.mode : page.mode;
     const corners = page.keepOriginal && !page.needsCrop ? page.quad : null;
     const result = await renderBookPhoto({ ...page, cover, mode }, corners, !cover, page.rot || 0);
+    invalidateBookPdf();
     await store.setLastPageCover(last, { ...result, raw: page.raw, cover, mode, reclassify: false,
       forBack: !cover && !result.needsCrop && !result.needsFocus && !page.keepOriginal });
     await bookRefresh();
@@ -1248,9 +1267,12 @@ $("bk-pdf").addEventListener("click", async () => {
   b.disabled = true;
   try {
     await processPending();
+    const revision = bookRevision;
+    const name = `${bookName()}.pdf`;
     const pdf = await buildBookPdf(await store.listPages());
     bookProgress(true, 1, `Hazır: ${fmtSize(pdf.size)}`);
-    download(pdf, `${bookName()}.pdf`);
+    download(pdf, name);
+    if (revision === bookRevision) bookPdf.show(pdf, name);
   } catch (e) { bookProgress(true, 0, e.message || String(e)); }
   finally { b.disabled = false; }
 });
@@ -1272,6 +1294,7 @@ $("bk-epub").addEventListener("click", async () => {
 
 $("bk-clear").addEventListener("click", async () => {
   if (!confirm("Bu kitabın bütün sayfaları silinsin mi? Geri alınamaz.")) return;
+  invalidateBookPdf();
   await store.clearBook();
   await store.setMeta("title", "");
   $("bk-title").value = "";

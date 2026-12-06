@@ -12,7 +12,7 @@
 <script src="/theme.js?v=20261126c"></script>
 <link rel="stylesheet" href="style.css?v=19">
 <script src="vendor/jszip.min.js" defer></script>
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 <link rel="stylesheet" href="/tool-links.css?v=20261126b">
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
 </head>
@@ -51,7 +51,9 @@
         PDF indir
       </button>
       <button id="jpg" type="button">Resim olarak indir</button>
+      <button id="doc-compress" type="button" class="hidden">PDF Küçült’te aç</button>
     </div>
+    <p id="doc-compress-fallback" class="hint hidden" role="status">Doğrudan aktarım açılamadı. <a href="./pdf-araclari/?arac=kucult" target="_blank" rel="noopener">PDF Küçült’ü aç</a> ve indirdiğin dosyayı seç.</p>
     <div class="actions">
       <button id="more-cam" type="button">
         <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
@@ -97,7 +99,9 @@
         </button>
         <button id="bk-epub" type="button">EPUB'a çevir</button>
         <button id="bk-clear" type="button" class="quiet">Kitabı sil</button>
+        <button id="bk-compress" type="button" class="hidden">PDF Küçült’te aç</button>
       </div>
+      <p id="bk-compress-fallback" class="hint hidden" role="status">Doğrudan aktarım açılamadı. <a href="./pdf-araclari/?arac=kucult" target="_blank" rel="noopener">PDF Küçült’ü aç</a> ve indirdiğin dosyayı seç.</p>
       <div class="progress hidden" id="bk-prog"><div class="bar"><div id="bk-bar"></div></div><span class="hint" id="bk-status"></span></div>
     </section>
   </div>
