@@ -1,5 +1,5 @@
 import { bitmapOf } from "../lib/photo.js?v=1";
-import { recognize, toText, closeWorker } from "../lib/ocr-engine.js?v=2";
+import { recognize, toText, closeWorker } from "../lib/ocr-engine.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 let running = false;
