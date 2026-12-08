@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Şifre Koy veya Kaldır · Dijital Çakı</title>
+<meta name="theme-color" content="#efede8">
+<link rel="icon" href="/icons/dijital-caki.svg">
+<link rel="stylesheet" href="/tool.css?v=20261126d">
+<script src="/theme.js?v=20261126c"></script>
+<script src="/file-drop.js?v=1" defer></script>
+<script type="module" src="app.js?v=1"></script>
+<style>
+.pdf-lock form { display: grid; gap: 10px; }
+.pdf-lock form[hidden] { display: none; }
+.pdf-lock .opt { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+.pdf-lock .opt input { width: auto; margin: 0; accent-color: var(--ink); }
+.pdf-lock .muted { color: var(--mute); font-size: .875rem; }
+</style>
+</head>
+<body><main class="tool pdf-lock">
+<header><a class="back" href="/#belge">Uygulamalar</a>
+<h1>PDF Şifre Koy veya Kaldır</h1><p class="intro">PDF’e açılış parolası koy ya da bildiğin parolayı kaldırıp şifresiz kaydet. Dosya cihazında işlenir.</p></header>
+<section class="panel">
+<label for="file">PDF dosyası</label><input id="file" type="file" accept="application/pdf,.pdf">
+<p id="info" class="muted" role="status"></p>
+
+<form id="lock" hidden>
+  <label for="pw1">Yeni parola<input id="pw1" type="password" autocomplete="new-password" maxlength="127"></label>
+  <label for="pw2">Parolayı tekrar yaz<input id="pw2" type="password" autocomplete="new-password" maxlength="127"></label>
+  <label class="opt"><input id="show1" type="checkbox"> Parolayı göster</label>
+  <p class="muted">AES-256 ile şifrelenir. Parolayı unutursan PDF açılamaz.</p>
+  <button class="primary" type="submit">Şifre koy ve indir</button>
+</form>
+
+<form id="unlock" hidden>
+  <label for="pw3">PDF’in parolası<input id="pw3" type="password" autocomplete="off" maxlength="127"></label>
+  <label class="opt"><input id="show3" type="checkbox"> Parolayı göster</label>
+  <p class="muted">Bu araç parola kırmaz; yalnızca bildiğin parolayı kaldırır. Örneğin bankadan gelen şifreli ekstreyi şifresiz saklamak için.</p>
+  <button class="primary" type="submit">Şifreyi kaldır ve indir</button>
+</form>
+
+<p id="status" role="status"></p>
+</section>
+</main></body></html>
